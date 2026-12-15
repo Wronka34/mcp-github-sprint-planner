@@ -1,6 +1,8 @@
 from enum import Enum
-from typing import Optional
-from pydantic import BaseModel, Field
+from typing import Any, Optional
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+
+ALLOWED_STORY_POINTS = {1, 2, 3, 5, 8}
 
 
 class TaskStatus(str, Enum):
@@ -16,21 +18,56 @@ class Priority(str, Enum):
     HIGH = "HIGH"
 
 
-class TaskCreate(BaseModel):
-    title: str = Field(..., min_length=3, description="Krótki, konkretny tytuł zadania")
-    description: str = Field(..., description="Opis zadania wraz z kryteriami akceptacji (Acceptance Criteria)")
-    story_points: int = Field(default=3, ge=1, le=13, description="Estymacja trudności w ciągu Fibonacciego (1, 2, 3, 5, 8, 13)")
+class ApprovedTaskInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(..., min_length=3, description="Tytuł zadania")
+    epic: str = Field(..., min_length=2, description="Nazwa Epika")
+    description: str = Field(..., min_length=10, description="User Story oraz lista Kryteriów Akceptacji w Markdownie")
+    story_points: int = Field(default=3, strict=True, description="Estymacja w ciągu Fibonacciego: 1, 2, 3, 5 lub 8")
     priority: Priority = Field(default=Priority.MEDIUM, description="Priorytet zadania")
-    sprint_id: Optional[int] = Field(default=None, description="ID sprintu, do którego przypisane jest zadanie")
+
+    @field_validator("title", "epic", "description", mode="before")
+    @classmethod
+    def strip_whitespace(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("story_points")
+    @classmethod
+    def validate_fibonacci_sp(cls, v: int) -> int:
+        if v not in ALLOWED_STORY_POINTS:
+            raise ValueError(f"Story Points muszą należeć do zbioru {sorted(ALLOWED_STORY_POINTS)}, otrzymano: {v}")
+        return v
 
 
-class SprintCreate(BaseModel):
-    project_id: int
-    name: str = Field(..., description="Nazwa sprintu, np. 'Sprint 1: Konfiguracja i MVP'")
-    goal: str = Field(..., description="Główny cel biznesowy/techniczny sprintu")
+class ApprovedSprintInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., min_length=3, description="Nazwa sprintu, np. 'Sprint 1: Fundamenty i API'")
+    goal: str = Field(..., min_length=5, description="Cel biznesowy/techniczny sprintu")
+    tasks: list[ApprovedTaskInput] = Field(..., min_length=1, description="Lista zadań przypisanych do tego sprintu")
+
+    @field_validator("name", "goal", mode="before")
+    @classmethod
+    def strip_whitespace(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
 
 
-class ProjectCreate(BaseModel):
-    name: str = Field(..., description="Nazwa projektu")
-    description: str = Field(..., description="Krótki opis założeń projektu")
-    repo_url: Optional[str] = Field(default=None, description="Link do repozytorium na GitHubie")
+class ApprovedProjectPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., min_length=2, description="Nazwa projektu")
+    description: str = Field(..., min_length=5, description="Krótki opis założeń projektu")
+    repo_url: Optional[HttpUrl] = Field(default=None, description="Opcjonalny link do repozytorium GitHub")
+    sprints: list[ApprovedSprintInput] = Field(..., min_length=1, description="Lista zaplanowanych sprintów")
+
+    @field_validator("name", "description", mode="before")
+    @classmethod
+    def strip_whitespace(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
