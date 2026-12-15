@@ -19,8 +19,8 @@ Na podstawie opisu pomysłu na projekt i wymagań funkcjonalnych, serwer pozwala
 ## 🛠️ Technologie (Tech Stack)
 
 * **Protokół:** Model Context Protocol (MCP)
-* **Język programowania:** Python 3.11+ / TypeScript *(wybierz swój język i usuń drugi)*
-* **Baza danych:** SQLite (lokalna relacyjna baza danych dla sprintów, zadań i estymacji)
+* **Język programowania:** Python 3.11+ / TypeScript
+* **Baza danych:** SQLite 
 * **Zewnętrzne API:** GitHub REST API v3
 * **Walidacja danych:** Pydantic / Zod
 * **Testy i DevOps:** Pytest / Jest, Docker, MCP Inspector
