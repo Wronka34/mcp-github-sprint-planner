@@ -1,6 +1,6 @@
 # 🚀 AI Sprint & Project Scaffolder (Serwer MCP)
 
-Inteligentny serwer zgodny ze standardem **Model Context Protocol (MCP)**, który łączy asystentów AI (takich jak Claude Desktop czy VS Code Copilot) z **GitHub REST API** oraz lokalnym planerem sprintów opartym na **SQLite**.
+Inteligentny serwer zgodny ze standardem **Model Context Protocol (MCP)**, który łączy asystentów AI  z **GitHub REST API** oraz lokalnym planerem sprintów opartym na **SQLite**.
 
 Na podstawie opisu pomysłu na projekt i wymagań funkcjonalnych, serwer pozwala agentowi AI automatycznie utworzyć nowe repozytorium na GitHubie, wygenerować dokumentację startową, podzielić pracę na sprinty (Milestones), oszacować *Story Points* oraz założyć gotowe zadania (*Issues*) wraz z kryteriami akceptacji (*Acceptance Criteria*).
 
