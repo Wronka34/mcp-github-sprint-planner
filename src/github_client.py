@@ -14,7 +14,7 @@ class GitHubClient:
     BASE_URL = "https://api.github.com"
 
     def __init__(self, token: Optional[str] = None):
-        self.token = token or os.getenv("GITHUB_TOKEN")
+        self.token = token if token is not None else os.getenv("GITHUB_TOKEN")
         self.dry_run = not bool(self.token)
         self._client: Optional[httpx.AsyncClient] = None
         self._dry_run_milestone_seq = 0
@@ -227,6 +227,63 @@ class GitHubClient:
             return self._handle_http_error(resp, context=f"tworzenie Milestone '{title}'")
 
         return {"dry_run": False, "number": resp.json()["number"]}
+    async def get_existing_epic_issues(self, owner: str, repo: str) -> dict:
+        
+        if self.dry_run:
+            return {"epics": {}}
+
+        client = self._get_client()
+        mapping: dict[str, dict] = {}
+        pattern = re.compile(r"<!--\s*mcp-epic:\s*([a-zA-Z0-9_-]+)\s*-->")
+        page = 1
+        per_page = 100
+
+        while True:
+            resp = await client.get(
+                f"/repos/{owner}/{repo}/issues",
+                params={"state": "all", "per_page": per_page, "page": page},
+            )
+            if not resp.is_success:
+                return self._handle_http_error(
+                    resp,
+                    context=f"pobieranie istniejących Epików w {owner}/{repo} (strona {page})",
+                )
+
+            items = resp.json()
+            for item in items:
+                if "pull_request" in item:
+                    continue
+                body = item.get("body") or ""
+                match = pattern.search(body)
+                if match:
+                    slug = match.group(1)
+                    mapping[slug] = {
+                        "number": item["number"],
+                        "html_url": item["html_url"],
+                    }
+
+            if len(items) < per_page:
+                break
+            page += 1
+
+        return {"epics": mapping}
+
+    async def update_issue_body(self, owner: str, repo: str, issue_number: int, body: str) -> Optional[dict]:
+        """Aktualizuje treść istniejącego Issue (np. listę User Stories wewnątrz Epika)."""
+        if self.dry_run:
+            return None
+
+        client = self._get_client()
+        resp = await client.patch(
+            f"/repos/{owner}/{repo}/issues/{issue_number}",
+            json={"body": body},
+        )
+        if not resp.is_success:
+            return self._handle_http_error(
+                resp,
+                context=f"aktualizacja treści Issue #{issue_number} w {owner}/{repo}",
+            )
+        return None
 
     async def create_issue(
         self,

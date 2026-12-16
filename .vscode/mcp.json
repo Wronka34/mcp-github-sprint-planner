@@ -1,0 +1,10 @@
+{
+  "servers": {
+    "sprint-planner": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/venv/Scripts/python.exe",
+      "args": ["-m", "src.server"],
+      "envFile": "${workspaceFolder}/.env"
+    }
+  }
+}
