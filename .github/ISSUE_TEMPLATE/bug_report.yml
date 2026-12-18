@@ -1,0 +1,42 @@
+name: "🐛 Bug Report (Błąd)"
+description: "Zgłoszenie nieprawidłowego działania istniejącej funkcjonalności"
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 📋 Instrukcja rejestracji błędu
+        1. Opisz błąd, kroki do jego odtworzenia oraz zachowanie oczekiwane.
+        2. Po utworzeniu zgłoszenia ustaw parametry w **GitHub Projects**:
+           - **`Priority`**: `P0 - Critical` / `P1 - High` / `P2 - Medium` / `P3 - Low`
+           - **`Status`**: `Backlog` (lub `Ready` / `In Progress` w zależności od pilności)
+
+  - type: textarea
+    id: bug-description
+    attributes:
+      label: Opis błędu
+      description: Zwięzły opis tego, co działa niepoprawnie.
+      placeholder: Po kliknięciu 'Zapisz' aplikacja rzuca błąd 500 zamiast walidować formularz.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction-steps
+    attributes:
+      label: Kroki do odtworzenia błędu
+      placeholder: |
+        1. Wejdź na stronę `/trips/new`
+        2. Wpisz nazwę wyprawy zawierającą znaki specjalne
+        3. Kliknij przycisk 'Utwórz'
+        4. Zobacz błąd w konsoli / odpowiedź API 500
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Oczekiwane zachowanie
+      placeholder: Formularz powinien wyświetlić komunikat walidacji 'Nazwa zawiera niedozwolone znaki' bez rzucania błędu 500.
+    validations:
+      required: true

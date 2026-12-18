@@ -1,0 +1,78 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//MCP Sprint Planner//Scrum Calendar//PL
+CALSCALE:GREGORIAN
+X-WR-CALNAME:finguard-api - Scrum
+BEGIN:VEVENT
+UID:planning-2-3@mcp-sprint-planner
+DTSTAMP:20261218T181943
+DTSTART:20270104T090000
+DTEND:20270104T100000
+SUMMARY:Sprint Planning: Sprint 1: Fundamenty i import CSV
+DESCRIPTION:Cel sprintu: Uruchomić API oraz bezpiecznie wczytać transakcje z uzgodnionych formatów CSV.
+END:VEVENT
+BEGIN:VEVENT
+UID:review-2-3@mcp-sprint-planner
+DTSTAMP:20261218T181943
+DTSTART:20270117T150000
+DTEND:20270117T154500
+SUMMARY:Sprint Review: Sprint 1: Fundamenty i import CSV
+DESCRIPTION:Prezentacja przyrostu i weryfikacja celu: Uruchomić API oraz bezpiecznie wczytać transakcje z uzgodnionych formatów CSV.
+END:VEVENT
+BEGIN:VEVENT
+UID:retro-2-3@mcp-sprint-planner
+DTSTAMP:20261218T181943
+DTSTART:20270117T154500
+DTEND:20270117T161500
+SUMMARY:Sprint Retrospective: Sprint 1: Fundamenty i import CSV
+DESCRIPTION:Podsumowanie procesu pracy, wnioski i usprawnienia na kolejny sprint.
+END:VEVENT
+BEGIN:VEVENT
+UID:planning-2-4@mcp-sprint-planner
+DTSTAMP:20261218T181943
+DTSTART:20270118T090000
+DTEND:20270118T100000
+SUMMARY:Sprint Planning: Sprint 2: Kategoryzacja i anomalie
+DESCRIPTION:Cel sprintu: Automatycznie przypisywać kategorie według reguł i sygnalizować podejrzane transakcje.
+END:VEVENT
+BEGIN:VEVENT
+UID:review-2-4@mcp-sprint-planner
+DTSTAMP:20261218T181943
+DTSTART:20270131T150000
+DTEND:20270131T154500
+SUMMARY:Sprint Review: Sprint 2: Kategoryzacja i anomalie
+DESCRIPTION:Prezentacja przyrostu i weryfikacja celu: Automatycznie przypisywać kategorie według reguł i sygnalizować podejrzane transakcje.
+END:VEVENT
+BEGIN:VEVENT
+UID:retro-2-4@mcp-sprint-planner
+DTSTAMP:20261218T181943
+DTSTART:20270131T154500
+DTEND:20270131T161500
+SUMMARY:Sprint Retrospective: Sprint 2: Kategoryzacja i anomalie
+DESCRIPTION:Podsumowanie procesu pracy, wnioski i usprawnienia na kolejny sprint.
+END:VEVENT
+BEGIN:VEVENT
+UID:planning-2-5@mcp-sprint-planner
+DTSTAMP:20261218T181943
+DTSTART:20270201T090000
+DTEND:20270201T100000
+SUMMARY:Sprint Planning: Sprint 3: Budżety i raporty
+DESCRIPTION:Cel sprintu: Umożliwić kontrolę limitów i udostępnić podsumowania wydatków przez API.
+END:VEVENT
+BEGIN:VEVENT
+UID:review-2-5@mcp-sprint-planner
+DTSTAMP:20261218T181943
+DTSTART:20270214T150000
+DTEND:20270214T154500
+SUMMARY:Sprint Review: Sprint 3: Budżety i raporty
+DESCRIPTION:Prezentacja przyrostu i weryfikacja celu: Umożliwić kontrolę limitów i udostępnić podsumowania wydatków przez API.
+END:VEVENT
+BEGIN:VEVENT
+UID:retro-2-5@mcp-sprint-planner
+DTSTAMP:20261218T181943
+DTSTART:20270214T154500
+DTEND:20270214T161500
+SUMMARY:Sprint Retrospective: Sprint 3: Budżety i raporty
+DESCRIPTION:Podsumowanie procesu pracy, wnioski i usprawnienia na kolejny sprint.
+END:VEVENT
+END:VCALENDAR

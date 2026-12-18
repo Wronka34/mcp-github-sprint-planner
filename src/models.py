@@ -4,6 +4,12 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 ALLOWED_STORY_POINTS = {1, 2, 3, 5, 8}
 
+class IssueType(str, Enum):
+    USER_STORY = "USER_STORY"
+    TASK = "TASK"
+    BUG = "BUG"
+    SPIKE = "SPIKE"
+    RISK = "RISK"
 
 class TaskStatus(str, Enum):
     BACKLOG = "BACKLOG"
@@ -23,7 +29,11 @@ class ApprovedTaskInput(BaseModel):
 
     title: str = Field(..., min_length=3, description="Tytuł zadania")
     epic: str = Field(..., min_length=2, description="Nazwa Epika")
-    description: str = Field(..., min_length=10, description="User Story oraz lista Kryteriów Akceptacji w Markdownie")
+    issue_type: IssueType = Field(
+        default=IssueType.USER_STORY,
+        description="Typ zgłoszenia: USER_STORY, TASK, BUG, SPIKE lub RISK",
+    )
+    description: str = Field(..., min_length=10, description="Opis zadania oraz Kryteria Akceptacji w Markdownie")
     story_points: int = Field(default=3, strict=True, description="Estymacja w ciągu Fibonacciego: 1, 2, 3, 5 lub 8")
     priority: Priority = Field(default=Priority.MEDIUM, description="Priorytet zadania")
 

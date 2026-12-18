@@ -44,10 +44,12 @@ def init_db() -> None:
                 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
             );
 
-            CREATE TABLE IF NOT EXISTS tasks (
+             CREATE TABLE IF NOT EXISTS tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 sprint_id INTEGER NOT NULL,
                 epic TEXT NOT NULL DEFAULT 'Core',
+                issue_type TEXT NOT NULL DEFAULT 'USER_STORY'
+                    CHECK (issue_type IN ('USER_STORY', 'TASK', 'BUG', 'SPIKE', 'RISK')),
                 title TEXT NOT NULL,
                 description TEXT NOT NULL,
                 story_points INTEGER NOT NULL DEFAULT 3 CHECK (story_points IN (1, 2, 3, 5, 8)),
@@ -83,18 +85,21 @@ def save_full_project_plan(plan: ApprovedProjectPlan) -> dict:
             for task in sprint.tasks:
                 conn.execute(
                     """
-                    INSERT INTO tasks (sprint_id, epic, title, description, story_points, priority)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO tasks (sprint_id, epic, issue_type, title, description, story_points, priority)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         sprint_id,
                         task.epic,
+                        task.issue_type.value,
                         task.title,
                         task.description,
                         task.story_points,
                         task.priority.value,
                     ),
                 )
+
+
                 tasks_count += 1
                 total_sp += task.story_points
 

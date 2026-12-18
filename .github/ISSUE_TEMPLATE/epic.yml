@@ -1,0 +1,52 @@
+name: "🌟 Epic (Obszar Funkcjonalny)"
+description: "Duży obszar produktowy grupujący powiązane User Stories"
+title: "[EPIC] "
+labels: ["epic"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 📋 Instrukcja tworzenia Epica
+        1. Opisz cel biznesowy, zakres i kryteria zakończenia Epica.
+        2. Po utworzeniu zgłoszenia przejdź do tablicy **GitHub Projects** $\rightarrow$ zakładka **`Epics`** lub **`Product Backlog`**.
+        3. Ustaw parametry w kolumnach tabeli:
+           - **`Status`**: `Backlog` $\rightarrow$ `In Progress` $\rightarrow$ `Done`
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: Cel biznesowy / produktowy
+      description: Jaki problem rozwiązuje ten Epic i dlaczego jest kluczowy dla użytkownika?
+      placeholder: Zapewnienie użytkownikowi łatwego i wygodnego sposobu gromadzenia i zarządzania swoimi wycieczkami oraz notatek z nimi związanych.
+    validations:
+      required: true
+
+  - type: textarea
+    id: in-scope
+    attributes:
+      label: Zakres (In Scope)
+      description: Co wchodzi w skład tego Epica?
+      placeholder: |
+        - Tworzenie i edycja encji głównej (Wycieczki)
+        - Widok szczegółowy (Szczegóły Wycieczki)
+    validations:
+      required: true
+
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Poza zakresem (Out of Scope)
+      description: Czego świadomie NIE robimy w ramach tego Epica?
+      placeholder: |
+        - Zaawansowane filtry AI (przeniesione do kolejnego etapu)
+    validations:
+      required: false
+
+  - type: textarea
+    id: completion-criteria
+    attributes:
+      label: Kryterium zakończenia Epica
+      description: Kiedy uznajemy Epic za całkowicie zrealizowany?
+      placeholder: Epic zostanie ukończony po wdrożeniu i przetestowaniu powiązanych User Stories #...
+    validations:
+      required: true

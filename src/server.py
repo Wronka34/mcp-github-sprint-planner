@@ -2,12 +2,15 @@ from contextlib import asynccontextmanager
 import json
 import sqlite3
 from typing import AsyncIterator
+
 import httpx
 from mcp.server.fastmcp import FastMCP
-
+from pathlib import Path
+from datetime import datetime, timedelta
 from src import database as db
 from src.github_client import GitHubClient
 from src.models import TaskStatus, ApprovedProjectPlan
+
 
 db.init_db()
 gh = GitHubClient()
@@ -24,10 +27,198 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[dict]:
 
 mcp = FastMCP("AI Sprint & GitHub Project Scaffolder", lifespan=server_lifespan)
 
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent / ".github" / "ISSUE_TEMPLATE"
+def _format_ics_datetime(dt: datetime) -> str:
+    return dt.strftime("%Y%m%dT%H%M%S")
 
-# ==========================================
-# 1. NARZĘDZIA (TOOLS)
-# ==========================================
+
+def _escape_ics_text(text: str) -> str:
+    return text.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n")
+
+
+@mcp.tool()
+async def export_sprint_calendar(
+    project_id: int,
+    start_date: str,
+    sprint_length_weeks: int = 1,
+    repo_name: str | None = None,
+) -> str:
+    """
+    Generuje harmonogram ceremonii Scrum (Sprint Planning, Sprint Review, Sprint Retrospective)
+    w formacie iCalendar (.ics) i zapisuje go lokalnie jako docs/scrum_calendar.ics.
+    Jeśli podano repo_name, wypycha plik również do repozytorium na GitHubie.
+
+    start_date: data rozpoczęcia projektu w formacie YYYY-MM-DD (np. '2026-12-21').
+    """
+    if sprint_length_weeks <= 0:
+        return json.dumps({"status": "failed", "error": "sprint_length_weeks musi być większe od zera."}, ensure_ascii=False)
+
+    try:
+        base_date = datetime.strptime(start_date, "%Y-%m-%d")
+    except ValueError:
+        return json.dumps(
+            {"status": "failed", "error": "Nieprawidłowy format start_date. Użyj YYYY-MM-DD (np. 2026-12-21)."},
+            ensure_ascii=False,
+        )
+
+    try:
+        plan = db.get_project_overview(project_id)
+    except sqlite3.Error as e:
+        return json.dumps({"status": "failed", "step": "db_read", "error": str(e)}, ensure_ascii=False)
+
+    if "error" in plan:
+        return json.dumps(plan, ensure_ascii=False)
+
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//MCP Sprint Planner//Scrum Calendar//PL",
+        "CALSCALE:GREGORIAN",
+        f"X-WR-CALNAME:{_escape_ics_text(plan['name'])} - Scrum",
+    ]
+
+    sprint_days = sprint_length_weeks * 7
+    now_stamp = _format_ics_datetime(datetime.utcnow())
+    events_count = 0
+
+    for idx, sprint in enumerate(plan.get("sprints", [])):
+        s_start = base_date + timedelta(days=idx * sprint_days)
+        s_end = s_start + timedelta(days=sprint_days - 1)
+        sprint_name = _escape_ics_text(sprint["name"])
+        sprint_goal = _escape_ics_text(sprint.get("goal", ""))
+
+        ceremonies = [
+            (
+                f"planning-{project_id}-{sprint['id']}",
+                f"Sprint Planning: {sprint_name}",
+                f"Cel sprintu: {sprint_goal}",
+                s_start.replace(hour=9, minute=0),
+                s_start.replace(hour=10, minute=0),
+            ),
+            (
+                f"review-{project_id}-{sprint['id']}",
+                f"Sprint Review: {sprint_name}",
+                f"Prezentacja przyrostu i weryfikacja celu: {sprint_goal}",
+                s_end.replace(hour=15, minute=0),
+                s_end.replace(hour=15, minute=45),
+            ),
+            (
+                f"retro-{project_id}-{sprint['id']}",
+                f"Sprint Retrospective: {sprint_name}",
+                "Podsumowanie procesu pracy, wnioski i usprawnienia na kolejny sprint.",
+                s_end.replace(hour=15, minute=45),
+                s_end.replace(hour=16, minute=15),
+            ),
+        ]
+
+        for uid, summary, description, dt_start, dt_end in ceremonies:
+            lines.extend([
+                "BEGIN:VEVENT",
+                f"UID:{uid}@mcp-sprint-planner",
+                f"DTSTAMP:{now_stamp}",
+                f"DTSTART:{_format_ics_datetime(dt_start)}",
+                f"DTEND:{_format_ics_datetime(dt_end)}",
+                f"SUMMARY:{summary}",
+                f"DESCRIPTION:{description}",
+                "END:VEVENT",
+            ])
+            events_count += 1
+
+    lines.append("END:VCALENDAR")
+    ics_content = "\r\n".join(lines) + "\r\n"
+
+    # Zapis lokalny
+    out_dir = Path(__file__).resolve().parent.parent / "docs"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / "scrum_calendar.ics"
+    out_path.write_text(ics_content, encoding="utf-8")
+
+    result = {
+        "status": "completed",
+        "local_path": str(out_path),
+        "events_created": events_count,
+    }
+
+    
+    if repo_name:
+        try:
+            owner = await gh.get_authenticated_user()
+            push_res = await gh.push_file(
+                owner=owner,
+                repo=repo_name,
+                file_path="docs/scrum_calendar.ics",
+                content=ics_content,
+                commit_message="docs: add Scrum ceremonies calendar (.ics)",
+            )
+            result["github"] = push_res
+            if "error" in push_res:
+                result["status"] = "partial_sync"
+        except httpx.HTTPError as e:
+            result["github"] = {"error": str(e)}
+            result["status"] = "partial_sync"
+
+    return json.dumps(result, ensure_ascii=False)
+
+def load_issue_templates() -> dict[str, str]:
+    """Wczytuje wszystkie pliki .yml z lokalnego folderu .github/ISSUE_TEMPLATE/."""
+    templates: dict[str, str] = {}
+    if not TEMPLATES_DIR.exists():
+        return templates
+
+    for path in sorted(TEMPLATES_DIR.glob("*.yml")):
+        rel_path = f".github/ISSUE_TEMPLATE/{path.name}"
+        templates[rel_path] = path.read_text(encoding="utf-8")
+    return templates
+ISSUE_TYPE_META: dict[str, dict[str, str]] = {
+    "USER_STORY": {"prefix": "[US]", "label": "type:user-story", "color": "0e8a16"},
+    "TASK": {"prefix": "[TASK]", "label": "type:task", "color": "1d76db"},
+    "BUG": {"prefix": "[BUG]", "label": "type:bug", "color": "d93f0b"},
+    "SPIKE": {"prefix": "[SPIKE]", "label": "type:spike", "color": "fbca04"},
+    "RISK": {"prefix": "[RISK]", "label": "type:risk", "color": "b60205"},
+}
+DEFAULT_CI_WORKFLOW = """name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      
+      - name: Run tests
+        run: |
+          if [ -d tests ] && [ -n "$(find tests -name 'test_*.py' -o -name '*_test.py' 2>/dev/null)" ]; then
+            pytest -v
+          else
+            echo "Brak plików testowych - pomijam pytest."
+          fi
+        """
+
+DEFAULT_PR_TEMPLATE = """## 📝 Opis zmian
+Krótko opisz, co zostało zmienione i dlaczego.
+
+## 🔗 Powiązane Issue
+Closes #
+
+## ✅ Lista kontrolna (Definition of Done)
+- [ ] Kod działa lokalnie i spełnia Kryteria Akceptacji (Acceptance Criteria).
+- [ ] Testy automatyczne (`pytest` / testy frontendowe) przechodzą na zielono.
+- [ ] Brak zahardkodowanych sekretów (`.env`, tokeny API).
+- [ ] Kod jest czytelny i gotowy do Code Review.
+"""
 
 @mcp.tool()
 def save_approved_project_plan(plan: ApprovedProjectPlan) -> str:
@@ -50,10 +241,7 @@ async def scaffold_github_repository(
     project_id: int | None = None,
     private: bool = False,
 ) -> str:
-    """
-    Tworzy nowe repozytorium na GitHubie, natychmiast utrwala jego adres w SQLite,
-    a następnie wysyła początkowy plik README.md.
-    """
+   
     # KROK 1: Utworzenie repozytorium na GitHubie
     try:
         repo_result = await gh.create_repository(name=repo_name, description=description, private=private)
@@ -66,7 +254,7 @@ async def scaffold_github_repository(
     if "error" in repo_result:
         return json.dumps({"status": "failed", "step": "create_repository", **repo_result}, ensure_ascii=False)
 
-    # KROK 2: Natychmiastowy zapis repo_url w SQLite (zanim przejdziemy do push_readme)
+  
     db_warning = None
     if project_id is not None and "html_url" in repo_result and not gh.dry_run:
         try:
@@ -82,19 +270,59 @@ async def scaffold_github_repository(
                 f"ale wystąpił błąd bazy SQLite podczas zapisu adresu: {str(e)}"
             )
 
-    # KROK 3: Wysłanie README.md (awaria na tym etapie nie wymazuje faktu utworzenia repo)
     owner = repo_result["owner"]
+    templates_pushed = []
+    template_errors = []
+
     try:
         readme_result = await gh.push_readme(owner=owner, repo=repo_name, content=readme_markdown)
     except httpx.HTTPError as e:
         readme_result = {"error": f"Błąd sieciowy podczas wysyłania README.md: {str(e)}"}
 
-    if "error" in readme_result or db_warning:
+    for file_path, content in load_issue_templates().items():
+        try:
+            res = await gh.push_file(
+                owner=owner,
+                repo=repo_name,
+                file_path=file_path,
+                content=content,
+                commit_message=f"chore: add {file_path}",
+            )
+            if "error" in res:
+                template_errors.append({"file": file_path, "error": res["error"]})
+            else:
+                templates_pushed.append(file_path)
+        except httpx.HTTPError as e:
+            template_errors.append({"file": file_path, "error": str(e)})
+    extra_files = {
+        ".github/workflows/ci.yml": DEFAULT_CI_WORKFLOW,
+        ".github/pull_request_template.md": DEFAULT_PR_TEMPLATE,
+        
+    }
+    for file_path, content in extra_files.items():
+        try:
+            res = await gh.push_file(
+                owner=owner,
+                repo=repo_name,
+                file_path=file_path,
+                content=content,
+                commit_message=f"chore: add {file_path}",
+            )
+            if "error" in res:
+                template_errors.append({"file": file_path, "error": res["error"]})
+            else:
+                templates_pushed.append(file_path)
+        except httpx.HTTPError as e:
+            template_errors.append({"file": file_path, "error": str(e)})
+
+    if "error" in readme_result or db_warning or template_errors:
         return json.dumps(
             {
                 "status": "partial_sync",
                 "repository": repo_result,
                 "readme": readme_result,
+                "templates_pushed": templates_pushed,
+                "template_errors": template_errors,
                 "db_warning": db_warning,
             },
             ensure_ascii=False,
@@ -106,9 +334,64 @@ async def scaffold_github_repository(
             "status": status,
             "repository": repo_result,
             "readme": readme_result,
+            "templates_pushed": templates_pushed,
         },
         ensure_ascii=False,
     )
+
+@mcp.tool()
+async def push_repo_file(
+    repo_name: str,
+    file_path: str,
+    content: str,
+    commit_message: str = "chore: add file via MCP",
+) -> str:
+    """Tworzy lub aktualizuje pojedynczy plik w już istniejącym repozytorium GitHub."""
+    try:
+        owner = await gh.get_authenticated_user()
+        res = await gh.push_file(
+            owner=owner,
+            repo=repo_name,
+            file_path=file_path,
+            content=content,
+            commit_message=commit_message,
+        )
+        return json.dumps(res, ensure_ascii=False)
+    except httpx.HTTPError as e:
+        return json.dumps({"status": "failed", "error": str(e)}, ensure_ascii=False)
+
+
+    
+@mcp.tool()
+async def create_pull_request(
+    repo_name: str,
+    title: str,
+    body: str,
+    head_branch: str,
+    base_branch: str = "main",
+    draft: bool = False,
+) -> str:
+    """
+    Tworzy Pull Request na GitHubie (head_branch -> base_branch).
+    WAŻNE: Wywołuj TYLKO po wcześniejszym przedstawieniu użytkownikowi tytułu, opisu
+    (wraz z 'Closes #<numer_issue>') i nazw gałęzi oraz uzyskaniu jego wyraźnej akceptacji.
+    """
+    try:
+        owner = await gh.get_authenticated_user()
+        res = await gh.create_pull_request(
+            owner=owner,
+            repo=repo_name,
+            title=title,
+            body=body,
+            head=head_branch,
+            base=base_branch,
+            draft=draft,
+        )
+        if "error" in res:
+            return json.dumps({"status": "failed", **res}, ensure_ascii=False)
+        return json.dumps({"status": "created", **res}, ensure_ascii=False)
+    except httpx.HTTPError as e:
+        return json.dumps({"status": "failed", "error": str(e)}, ensure_ascii=False)
 
 
 @mcp.tool()
@@ -320,8 +603,11 @@ async def sync_project_to_github(project_id: int, repo_name: str) -> str:
                     })
                     continue
 
+                issue_type = task.get("issue_type", "USER_STORY")
+                type_meta = ISSUE_TYPE_META.get(issue_type, ISSUE_TYPE_META["USER_STORY"])
+
                 labels = [
-                    "type:user-story",
+                    type_meta["label"],
                     f"epic:{epic_slug}",
                     f"priority:{task['priority'].lower()}",
                     f"sp:{task['story_points']}",
@@ -329,7 +615,14 @@ async def sync_project_to_github(project_id: int, repo_name: str) -> str:
 
                 label_failed = False
                 for label in labels:
-                    color = "1d76db" if label.startswith("epic:") else ("d93f0b" if "high" in label else "ededed")
+                    if label == type_meta["label"]:
+                        color = type_meta["color"]
+                    elif label.startswith("epic:"):
+                        color = "1d76db"
+                    elif "high" in label:
+                        color = "d93f0b"
+                    else:
+                        color = "ededed"
                     try:
                         label_err = await gh.ensure_label(owner=owner, repo=repo_name, name=label, color=color)
                     except httpx.HTTPError as e:
@@ -344,6 +637,7 @@ async def sync_project_to_github(project_id: int, repo_name: str) -> str:
                         })
                         label_failed = True
                         break
+
 
                 if label_failed:
                     continue
@@ -363,7 +657,8 @@ async def sync_project_to_github(project_id: int, repo_name: str) -> str:
                     issue_res = await gh.create_issue(
                         owner=owner,
                         repo=repo_name,
-                        title=f"[User Story] {task['title']}",
+                        title=f"{type_meta['prefix']} {task['title']}",
+
                         body=issue_body,
                         labels=labels,
                         milestone=milestone_num,
@@ -473,6 +768,208 @@ async def sync_project_to_github(project_id: int, repo_name: str) -> str:
         },
         ensure_ascii=False,
     )
+@mcp.tool()
+async def create_github_branch(
+    repo_name: str,
+    new_branch: str,
+    base_branch: str = "main",
+) -> str:
+    """Tworzy nową gałąź roboczą (np. feature/login) na GitHubie."""
+    try:
+        owner = await gh.get_authenticated_user()
+        res = await gh.create_branch(owner=owner, repo=repo_name, new_branch=new_branch, base_branch=base_branch)
+        return json.dumps(res, ensure_ascii=False)
+    except httpx.HTTPError as e:
+        return json.dumps({"status": "failed", "error": str(e)}, ensure_ascii=False)
+
+@mcp.tool()
+async def pull_status_from_github(project_id: int, repo_name: str) -> str:
+    """
+    Pobiera aktualny stan Issues z GitHuba (open/closed), aktualizuje statusy zadań w SQLite
+    (zamknięte -> DONE) oraz wylicza Velocity dla każdego sprintu.
+    """
+    try:
+        plan = db.get_project_overview(project_id)
+    except sqlite3.Error as e:
+        return json.dumps({"status": "failed", "step": "db_read", "error": str(e)}, ensure_ascii=False)
+
+    if "error" in plan:
+        return json.dumps(plan, ensure_ascii=False)
+
+    try:
+        owner = await gh.get_authenticated_user()
+        remote_res = await gh.get_task_issues_with_state(owner=owner, repo=repo_name)
+    except httpx.HTTPError as e:
+        return json.dumps({"status": "failed", "step": "github_fetch", "error": str(e)}, ensure_ascii=False)
+
+    if "error" in remote_res:
+        return json.dumps({"status": "failed", "step": "github_fetch", "error": remote_res["error"]}, ensure_ascii=False)
+
+    remote_issues = remote_res["issues"]
+    updated_tasks = []
+    velocity_report = []
+
+    for sprint in plan.get("sprints", []):
+        planned_sp = 0
+        completed_sp = 0
+
+        for task in sprint.get("tasks", []):
+            sp = task["story_points"]
+            planned_sp += sp
+            current_status = task["status"]
+            new_status = current_status
+
+            remote_info = remote_issues.get(task["id"])
+            if remote_info:
+                if remote_info["state"] == "closed" and current_status != "DONE":
+                    new_status = "DONE"
+                elif remote_info["state"] == "open" and current_status == "DONE":
+                    new_status = "IN_PROGRESS"
+
+                if new_status != current_status and not gh.dry_run:
+                    db.update_task_status(task["id"], TaskStatus(new_status))
+                    updated_tasks.append({
+                        "task_id": task["id"],
+                        "title": task["title"],
+                        "from": current_status,
+                        "to": new_status,
+                    })
+
+            if new_status == "DONE":
+                completed_sp += sp
+
+        progress_pct = round((completed_sp / planned_sp) * 100, 1) if planned_sp > 0 else 0.0
+        velocity_report.append({
+            "sprint": sprint["name"],
+            "planned_story_points": planned_sp,
+            "completed_story_points": completed_sp,
+            "progress_percent": progress_pct,
+        })
+
+    return json.dumps(
+        {
+            "status": "dry_run" if gh.dry_run else "synced",
+            "tasks_updated": len(updated_tasks),
+            "updated_details": updated_tasks,
+            "velocity": velocity_report,
+        },
+        ensure_ascii=False,
+    )
+@mcp.tool()
+async def generate_sprint_report(
+    project_id: int,
+    sprint_name: str,
+    repo_name: str | None = None,
+) -> str:
+    """
+    Generuje raport podsumowujący Sprint (Velocity, ukończone zadania, carry-over)
+    w formacie Markdown i zapisuje go lokalnie w docs/sprints/.
+    Jeśli podano repo_name, wypycha plik również do repozytorium na GitHubie.
+    """
+    try:
+        plan = db.get_project_overview(project_id)
+    except sqlite3.Error as e:
+        return json.dumps({"status": "failed", "step": "db_read", "error": str(e)}, ensure_ascii=False)
+
+    if "error" in plan:
+        return json.dumps(plan, ensure_ascii=False)
+
+    target_sprint = next(
+        (s for s in plan.get("sprints", []) if s["name"].lower() == sprint_name.lower()),
+        None,
+    )
+    if not target_sprint:
+        available = [s["name"] for s in plan.get("sprints", [])]
+        return json.dumps(
+            {
+                "status": "failed",
+                "error": f"Nie znaleziono sprintu '{sprint_name}'. Dostępne sprinty: {available}",
+            },
+            ensure_ascii=False,
+        )
+
+    tasks = target_sprint.get("tasks", [])
+    done_tasks = [t for t in tasks if t["status"] == "DONE"]
+    carry_over_tasks = [t for t in tasks if t["status"] != "DONE"]
+
+    planned_sp = sum(t["story_points"] for t in tasks)
+    completed_sp = sum(t["story_points"] for t in done_tasks)
+    progress_pct = round((completed_sp / planned_sp) * 100, 1) if planned_sp > 0 else 0.0
+
+    slug = target_sprint["name"].lower().replace(" ", "-")
+    rel_path = f"docs/sprints/{slug}-summary.md"
+
+    done_lines = (
+        "\n".join(
+            f"- [x] **[{t.get('issue_type', 'USER_STORY')}] {t['title']}** (`{t['story_points']} SP`, Epik: `{t.get('epic', 'Core')}`)"
+            for t in done_tasks
+        )
+        or "_Brak ukończonych zadań w tym sprincie._"
+    )
+    carry_lines = (
+        "\n".join(
+            f"- [ ] **[{t.get('issue_type', 'USER_STORY')}] {t['title']}** (`{t['story_points']} SP`, Status: `{t['status']}`)"
+            for t in carry_over_tasks
+        )
+        or "_Wszystkie zadania zostały ukończone!_"
+    )
+
+    report_md = (
+        f"# 📊 Podsumowanie Sprintu: {target_sprint['name']}\n\n"
+        f"**Projekt:** {plan['name']}  \n"
+        f"**Cel sprintu:** {target_sprint.get('goal', '-')}  \n"
+        f"**Data raportu:** {datetime.utcnow().strftime('%Y-%m-%d')}\n\n"
+        f"## 📈 Velocity i postęp\n"
+        f"| Metryka | Wartość |\n"
+        f"| :--- | :--- |\n"
+        f"| Zaplanowane Story Points | `{planned_sp} SP` |\n"
+        f"| Ukończone Story Points | `{completed_sp} SP` |\n"
+        f"| Realizacja sprintu | **`{progress_pct}%`** |\n"
+        f"| Zadania ukończone / wszystkie | `{len(done_tasks)} / {len(tasks)}` |\n\n"
+        f"## ✅ Ukończone zadania (DONE)\n"
+        f"{done_lines}\n\n"
+        f"## 🔄 Carry-over (do przeniesienia / dokończenia)\n"
+        f"{carry_lines}\n\n"
+        f"## 💬 Notatki do Retrospektywy\n"
+        f"- **Co poszło dobrze?** \n"
+        f"- **Co wymaga poprawy?** \n"
+        f"- **Action items na kolejny sprint:** \n"
+    )
+
+    out_dir = Path(__file__).resolve().parent.parent / "docs" / "sprints"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"{slug}-summary.md"
+    out_path.write_text(report_md, encoding="utf-8")
+
+    result = {
+        "status": "completed",
+        "local_path": str(out_path),
+        "sprint": target_sprint["name"],
+        "velocity": {
+            "planned_sp": planned_sp,
+            "completed_sp": completed_sp,
+            "progress_percent": progress_pct,
+        },
+    }
+
+    if repo_name:
+        try:
+            owner = await gh.get_authenticated_user()
+            push_res = await gh.push_file(
+                owner=owner,
+                repo=repo_name,
+                file_path=rel_path,
+                content=report_md,
+                commit_message=f"docs: add sprint summary report for {target_sprint['name']}",
+            )
+            result["github"] = push_res
+            if "error" in push_res:
+                result["status"] = "partial_sync"
+        except httpx.HTTPError as e:
+            result["github"] = {"error": str(e)}
+            result["status"] = "partial_sync"
+
+    return json.dumps(result, ensure_ascii=False)
 
 
 @mcp.tool()
@@ -563,21 +1060,15 @@ DANE WEJŚCIOWE OD UŻYTKOWNIKA:
 **WAŻNE:** Na tym etapie **NIE WYWOŁUJ** żadnych narzędzi zapisujących. Budujesz plan w pamięci rozmowy, dopasowując jego strukturę do schematu `ApprovedProjectPlan`.
 
 1. **ZASADA ARCHITEKTONICZNA EPIKÓW:** Zdefiniuj **wyłącznie 3 do 5 Epików** (nigdy więcej niż 5!). Każdy Epik reprezentuje duży moduł wertykalny (np. `Tożsamość i Bezpieczeństwo`, `Core Backend & API`, `Interfejs Użytkownika`, `Testy i Wdrożenie`).
-2. **HIERARCHIA EPIK -> USER STORIES:** Pod każdy Epik rozpisz od **2 do 4 konkretnych User Stories** (łącznie 8–16 zadań w całym projekcie). Każde zadanie w `ApprovedTaskInput` to jedna **User Story** i musi zawierać:
+2. **HIERARCHIA EPIK -> ZADANIA (US / TASK / SPIKE / RISK):** Pod każdy Epik rozpisz od **2 do 4 konkretnych zadań** (łącznie 10–18 zadań w całym projekcie), dobierając odpowiedni `issue_type`:
    - `epic`: dokładna nazwa jednego z 3–5 Epików,
-   - `title`: zwięzły tytuł User Story (np. `Rejestracja i logowanie użytkownika (JWT)`),
-   - `description`: pełne sformułowanie **User Story** oraz **Acceptance Criteria (Kryteria Akceptacji)** w poniższym formacie Markdown:
-     ```markdown
-     ### User Story
-     Jako **[rola użytkownika]**, chcę **[wykonać konkretną akcję]**, aby **[osiągnąć mierzalną korzyść biznesową]**.
+   - `issue_type`:
+     - `USER_STORY` – wymagania funkcjonalne dostarczające wartość użytkownikowi (większość zadań),
+     - `TASK` – zadania techniczne (np. konfiguracja CI/CD, Docker, migracje bazy),
+     - `SPIKE` – zadania badawcze / Proof of Concept (1–2 na projekt),
+     - `RISK` – zagrożenia projektowe z opisem strategii mitygacji (1–2 na projekt).
+   - `title`: zwięzły tytuł zadania bez prefiksu (serwer sam doda `[US]`, `[TASK]`, `[SPIKE]` lub `[RISK]`),
 
-     ### Acceptance Criteria (Definition of Done)
-     - [ ] Kryterium funkcjonalne 1
-     - [ ] Kryterium funkcjonalne 2
-     - [ ] Walidacja błędów i testy jednostkowe
-     ```
-   - `story_points`: wyłącznie liczba całkowita ze zbioru **`1, 2, 3, 5, 8`**,
-   - `priority`: `LOW`, `MEDIUM` lub `HIGH`.
 3. Rozłóż wygenerowane User Stories równomiernie na wyliczoną liczbę sprintów, zachowując kolejność zależności technicznych.
 
 ---
@@ -588,6 +1079,7 @@ Zweryfikuj plan według listy kontrolnej:
 - [ ] Czy pod każdym Epikiem znajduje się kilka konkretnych User Stories z pełnym opisem ("Jako..., chcę..., aby...") oraz kryteriami akceptacji (`- [ ]`)?
 - [ ] Czy wartości `story_points` należą wyłącznie do zbioru `{1, 2, 3, 5, 8}`?
 - [ ] Czy obciążenie sprintów jest równomierne i mieści się w pojemności czasowej użytkownika?
+- [ ] Czy plan zawiera nie tylko `USER_STORY`, ale również zadania techniczne (`TASK`), badawcze (`SPIKE`) oraz zidentyfikowane ryzyka (`RISK`)?
 
 ---
 
@@ -595,9 +1087,7 @@ Zweryfikuj plan według listy kontrolnej:
 1. Przedstaw użytkownikowi podsumowanie (liczba sprintów, pojemność, poziom doświadczenia) oraz czytelny plan zgrupowany według **Sprintów**, z wyraźnym pokazaniem, do którego **Epika** należy każda **User Story** oraz jej Kryteriów Akceptacji i Story Points.
 2. Zapytaj użytkownika, czy akceptuje plan, czy chce wprowadzić modyfikacje.
 3. Jeśli użytkownik poprosi o zmiany – zaktualizuj plan w pamięci, powtórz walidację z Etapu 3 i ponownie przedstaw do akceptacji.
-
 ---
-
 ### ETAP 5: Zatwierdzenie, zapis w SQLite oraz wygenerowanie profesjonalnego README i Issues na GitHubie
 **Dopiero gdy użytkownik wyraźnie zaakceptuje ostateczną wersję planu:**
 1. Zapisz cały zatwierdzony plan jednym atomowym wywołaniem narzędzia `save_approved_project_plan` i zapamiętaj zwrócone `project_id`.
@@ -610,11 +1100,11 @@ Zweryfikuj plan według listy kontrolnej:
    - **🚀 Szybki Start (Uruchomienie Lokalne)** – dokładne instrukcje krok po kroku (klonowanie, `python -m venv venv`, aktywacja na Windows i Linux/macOS, instalacja zależności, uruchomienie serwera, adresy URL API/Swagger/Frontend, uruchomienie testów `pytest`).
    - **📋 Kluczowe Zasady Współpracy (Git Workflow & Scrum)** – praca na gałęziach `feature/*` i `bugfix/*`, Pull Requesty z Code Review, brak bezpośrednich pushy do `main`, kryteria *Definition of Ready (DoR)* oraz *Definition of Done (DoD)*.
 3. Utwórz repozytorium na GitHubie wraz z tym bogatym `README.md` wywołując `scaffold_github_repository(..., project_id=project_id)`.
-4. Wypchnij sprinty (jako Milestones), Epiki (jako etykiety) oraz wszystkie User Stories (jako Issues) na GitHuba za pomocą `sync_project_to_github(project_id, repo_name)`.
-5. Zwróć użytkownikowi link do repozytorium oraz podsumowanie utworzonych Epików, Milestones i User Stories.
+4. Wypchnij sprinty (jako Milestones), Epiki (jako nadrzędne Issues z checklistą) oraz wszystkie zadania (`USER_STORY`, `TASK`, `SPIKE`, `RISK`) na GitHuba za pomocą `sync_project_to_github(project_id, repo_name)`.
+5. Automatycznie wygeneruj i wypchnij kalendarz ceremonii Scrum do repozytorium za pomocą:
+   `export_sprint_calendar(project_id, start_date="<najbliższy poniedziałek w formacie YYYY-MM-DD>", sprint_length_weeks=<długość sprintu>, repo_name=<repo_name>)`.
+6. Zwróć użytkownikowi link do repozytorium oraz podsumowanie utworzonych Epików, Milestones i User Stories.
 """
-
-
 
 if __name__ == "__main__":
     mcp.run()

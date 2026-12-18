@@ -1,0 +1,49 @@
+name: "📖 User Story (Wymaganie Użytkownika)"
+description: "Wymaganie funkcjonalne dostarczające bezpośrednią wartość dla użytkownika"
+title: "[US] "
+labels: ["user story"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 📋 Instrukcja rejestracji User Story
+        1. Sformułuj historyjkę w formacie: *Jako [rola], chcę [akcja], aby [korzyść]* oraz podaj **Kryteria Akceptacji**.
+        2. Po utworzeniu zgłoszenie trafia do **`🗂️ Product Backlog`**.
+        3. Ustaw parametry początkowe w kolumnach tabeli:
+           - **`Priority`**: `P0 - Critical` / `P1 - High` / `P2 - Medium` / `P3 - Low`
+           - **`Status`**: `Backlog` (lub `Ready` po spełnieniu Definition of Ready)
+        *(Wycena Story Points oraz przypisanie do Sprintu następuje podczas ceremonii Sprint Planning).*
+
+  - type: textarea
+    id: story
+    attributes:
+      label: Treść User Story
+      placeholder: |
+        Jako podróżnik,
+        chcę móc utworzyć nową wyprawę z podaniem nazwy i krótkiego opisu,
+        aby móc gromadzić w niej punkty trasy i notatki.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Kryteria Akceptacji (Acceptance Criteria)
+      description: Precyzyjna lista warunków, które muszą zostać spełnione (checkboxy).
+      placeholder: |
+        - [ ] Pole nazwy jest wymagane (min. 3 znaki).
+        - [ ] Opis opcjonalny (max 100 znaków).
+        - [ ] Po kliknięciu 'Zapisz' dane są walidowane i wysyłane do backendu.
+        - [ ] W przypadku błędu walidacji wyświetla się czytelny komunikat pod polem.
+        - [ ] Nowo utworzona pozycja pojawia się na liście.
+    validations:
+      required: true
+
+  - type: textarea
+    id: technical-notes
+    attributes:
+      label: Notatki techniczne / API / Mockupy (Opcjonalne)
+      description: Oczekiwane endpointy REST, struktura payloadu JSON, linki do makiet lub modeli.
+      placeholder: "POST /api/trips\nPayload: { name: string(min 3), description?: string(max 100) }"
+    validations:
+      required: false

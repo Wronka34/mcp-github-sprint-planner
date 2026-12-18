@@ -1,0 +1,37 @@
+name: "🛡️ Ryzyko Projektowe (Risk Entry)"
+description: "Zgłoszenie zagrożenia do Rejestru Ryzyk w GitHub Projects"
+title: "[RISK] "
+labels: ["risk"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 📋 Instrukcja rejestracji ryzyka
+        1. Opisz poniżej **zagrożenie** oraz **strategię mitygacji**.
+        2. Po utworzeniu zgłoszenia przejdź do tablicy **GitHub Projects** $\rightarrow$ zakładka **`🛡️ Risk Register`**.
+        3. Ustaw parametry w kolumnach tabeli:
+           - **`Category`**: `Technical` / `Schedule` / `Process` / `Security` / `Quality` / `External`
+           - **`Probability`**: `Low` / `Medium` / `High`
+           - **`Impact`**: `Low` / `Medium` / `Critical`
+           - **`Status`**: `Backlog`/`Ready` (Otwarte) $\rightarrow$ `In Progress` (Trwa mitygacja) $\rightarrow$ `Done` (Zneutralizowane)
+    
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Opis Zagrożenia i Potencjalnych Skutków
+      description: Na czym polega ryzyko i jakie mogą być konsekwencje dla aplikacji lub projektu?
+      placeholder: Niespójność kontraktów API między backendem a frontendem (np. różne nazwy pól lub formaty dat), co uniemożliwi poprawne wyświetlenie danych wycieczki.
+    validations:
+      required: true
+
+  - type: textarea
+    id: mitigation
+    attributes:
+      label: Strategia Mitygacji (Prewencja i Plan Awaryjny)
+      description: Jak zapobiegamy wystąpieniu problemu i co robimy, gdy się zmaterializuje?
+      placeholder: |
+        - **Prewencja**: Zdefiniowanie i uzgodnienie schematów w Swaggerze przed implementacją kodu.
+        - **Reakcja / Fallback**: Utworzenie zadania badawczego typu Spike i synchronizacja międzyzespołowa.
+    validations:
+      required: true

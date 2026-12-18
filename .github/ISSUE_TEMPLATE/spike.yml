@@ -1,0 +1,43 @@
+name: "🔬 Spike (Badanie / Prototyp / Analiza)"
+description: "Ograniczone czasowo zadanie badawcze w celu zredukowania niepewności technicznej"
+title: "[SPIKE] "
+labels: ["spike"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 📋 Instrukcja rejestracji Spike'a
+        1. Opisz problem badawczy, niepewność techniczną, limit czasu (timebox) oraz oczekiwany rezultat.
+        2. Po utworzeniu zgłoszenia ustaw parametry w **GitHub Projects**:
+    
+           - **`Status`**: `Backlog` $\rightarrow$ `Ready` $\rightarrow$ `In Progress` $\rightarrow$ `Done`
+
+  - type: textarea
+    id: problem-statement
+    attributes:
+      label: Problem badawczy / Cel analizy
+      description: Jaka niepewność techniczna lub architektoniczna wymaga rozpoznania przed implementacją?
+      placeholder: Porównanie bibliotek do renderowania map kafelkowych (Leaflet vs Mapbox) pod kątem działania na urządzeniach mobilnych i w trybie offline.
+    validations:
+      required: true
+
+  - type: textarea
+    id: timebox
+    attributes:
+      label: Timebox (Limit czasu)
+      description: Ile maksymalnie czasu (godzin / laboratoriów) przeznaczamy na to badanie?
+      placeholder: Max 4 godziny / 1 laboratorium.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-deliverable
+    attributes:
+      label: Oczekiwany rezultat (Deliverable)
+      description: Co ma powstać w wyniku przeprowadzonego Spike'a?
+      placeholder: |
+        - Notatka architektoniczna w `docs/` z rekomendacją wyboru biblioteki
+        - Mini proof-of-concept (POC) na osobnym branchu
+        - Przygotowanie gotowych do estymacji User Stories na kolejny Sprint
+    validations:
+      required: true

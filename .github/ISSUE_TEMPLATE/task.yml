@@ -1,0 +1,42 @@
+name: "⚙️ Task (Zadanie Techniczne)"
+description: "Konkretne zadanie programistyczne / techniczne realizujące część User Story"
+title: "[TASK] "
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 📋 Instrukcja rejestracji Taska
+        1. Opisz zadanie techniczne, powiązaną User Story oraz checklistę prac.
+        2. Po utworzeniu zgłoszenia ustaw parametry początkowe w **GitHub Projects**:
+           - **`Status`**: `Ready` $\rightarrow$ `In Progress` (w trakcie pracy) $\rightarrow$ `Review` $\rightarrow$ `Done`
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Opis zadania technicznego
+      description: Co dokładnie należy zaimplementować / zmodyfikować?
+      placeholder: Utworzenie modelu bazy danych (np. SQLAlchemy) dla tabeli 'trips' wraz ze strukturą pól i relacji.
+    validations:
+      required: true
+
+  - type: input
+    id: parent-story
+    attributes:
+      label: Nadrzędna User Story / Epic
+      description: Numer lub link do powiązanej User Story (np. #24)
+      placeholder: "#24"
+    validations:
+      required: false
+
+  - type: textarea
+    id: checklist
+    attributes:
+      label: Zakres prac (Checklist)
+      placeholder: |
+        - [ ] Zdefiniowanie klasy modelu z polami (id, name, description, user_id)
+        - [ ] Skonfigurowanie relacji z tabelą użytkowników (klucz obcy)
+        - [ ] Przygotowanie skryptu migracji lub inicjalizacji tabeli
+        - [ ] Przygotowanie testów jednostkowych modelu
+    validations:
+      required: true
